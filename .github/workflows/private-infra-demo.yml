@@ -18,7 +18,9 @@ jobs:
           echo "" >> "$GITHUB_STEP_SUMMARY"
 
           echo "Resolving demo-target (MagicDNS name)..."
-          if getent hosts demo-target > dns.txt 2>&1; then
+          # resolvectl (vs. getent) actually explains itself on failure
+          # instead of just exiting non-zero with empty stdout.
+          if resolvectl query demo-target > dns.txt 2>&1; then
             echo "::error::demo-target unexpectedly resolved without Tailscale"
             cat dns.txt
             exit 1
@@ -29,7 +31,7 @@ jobs:
           {
             echo "- ❌ \`demo-target\` (MagicDNS name): does not resolve"
             echo ""
-            echo "**\`getent hosts demo-target\` (exit $dns_status):**"
+            echo "**\`resolvectl query demo-target\` (exit $dns_status):**"
             echo '```'
             if [ -s dns.txt ]; then cat dns.txt; else echo "(no output)"; fi
             echo '```'
