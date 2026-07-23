@@ -53,13 +53,22 @@ jobs:
           set -o pipefail
           echo "## Tailscale-path check" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          tailscale ping --c 3 demo-target | tee ping.txt
+          # --until-direct=false: don't treat "never hole-punched a direct
+          # path" as failure. Runner and target sit behind two different
+          # cloud NATs, so DERP relay is a normal, expected outcome here
+          # (see README's overhead note) - what we actually care about is
+          # whether the target answers at all, checked explicitly below.
+          tailscale ping --c 3 --until-direct=false demo-target | tee ping.txt || true
           {
             echo "**Ping (real RTT, direct vs. DERP path):**"
             echo '```'
             cat ping.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          if ! grep -q "^pong from" ping.txt; then
+            echo "::error::no pongs received from demo-target over Tailscale"
+            exit 1
+          fi
 
       - name: Reach the private service over Tailscale
         run: |
