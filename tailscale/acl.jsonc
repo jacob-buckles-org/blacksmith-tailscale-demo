@@ -9,13 +9,13 @@
     "tag:demo-target": ["autogroup:admin"]
   },
 
-  "acls": [
+  "grants": [
     // Least privilege: CI nodes can reach exactly one host on one port.
     // Everything else on the tailnet is unroutable from tag:ci.
     {
-      "action": "accept",
       "src": ["tag:ci"],
-      "dst": ["tag:demo-target:8080"]
+      "dst": ["tag:demo-target"],
+      "ip": ["tcp:8080"]
     }
   ]
 }

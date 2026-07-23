@@ -4,32 +4,58 @@ One-time configuration for this demo.
 
 ## 1. Tags and ACL
 
-Open **Access controls** in the Tailscale admin console and merge [`acl.jsonc`](acl.jsonc) into your policy file:
+Open **Access controls** in the Tailscale admin console. It now lands on the
+**Visual Policy Editor** by default — toggle to the JSON/file editor (control
+near the top of the page) to get the raw policy file `acl.jsonc` is written
+for.
+
+Merge [`acl.jsonc`](acl.jsonc) into your policy file — don't replace it
+wholesale, since a fresh tailnet's default policy already has content:
 
 - `tag:ci` — applied to ephemeral CI nodes.
 - `tag:demo-target` — applied to the private EC2 instance.
-- One ACL rule allowing `tag:ci` → `tag:demo-target:8080` and nothing else.
+- One `grants` rule allowing `tag:ci` → `tag:demo-target:8080` and nothing
+  else.
+- If the default policy has an "allow all" grant (`{"src": ["*"], "dst":
+  ["*"], "ip": ["*"]}`), comment it out — leaving it active lets every device
+  reach everything, which defeats the least-privilege point of this demo.
 
 ## 2. OAuth client (for CI)
 
-1. Go to **Settings → OAuth clients → Generate OAuth client**.
-2. Scope: **Keys → Auth Keys** (write).
-3. Tags: restrict to `tag:ci`.
-4. Save the client ID and secret as GitHub Actions repo secrets:
+Tailscale renamed the old "OAuth clients" settings page to **Trust
+credentials** — same feature, new location.
+
+1. Go to the **Trust credentials** page in the admin console.
+2. Click **Credential → OAuth**.
+3. Under scopes, set `auth_keys` to **Write**.
+4. You'll be required to restrict it to one or more tags — select `tag:ci`.
+5. Click **Generate credential**, then copy the client ID and secret from the
+   "Credential created" page before closing it (the secret is shown once).
+6. Save both as GitHub Actions repo secrets:
    - `TS_OAUTH_CLIENT_ID`
    - `TS_OAUTH_SECRET`
+
+Creating an `auth_keys`-scoped credential requires an Owner, Admin, Network
+admin, or IT admin role on the tailnet.
 
 The GitHub Action uses this client to mint a short-lived, single-use, ephemeral node key per job — no long-lived keys live in CI.
 
 ## 3. Auth key (for the EC2 target)
 
-1. Go to **Settings → Keys → Generate auth key**.
+1. Go to **Settings → Keys** (under Personal Settings) in the admin console
+   → **Generate auth key**.
 2. Enable **Pre-approved** (if device approval is on) and tag `tag:demo-target`.
-3. Leave **Ephemeral** off. The target is meant to be a stable, long-lived
+3. Enable **Reusable**. The demo's own convention is to `terraform destroy`
+   the stack between runs (see the cost note below), which recreates the EC2
+   instance each time — a single-use key would be consumed on first boot and
+   fail on every apply after the first. Set an expiry if you want to bound
+   how long it stays valid, and revoke/regenerate it from the Keys page
+   whenever you want.
+4. Leave **Ephemeral** off. The target is meant to be a stable, long-lived
    node — an ephemeral key risks the node being garbage-collected from the
    tailnet if `tailscaled` restarts or drops connectivity. Ephemeral is the
    right choice for the CI side (`tag:ci`, minted per job), not the target.
-4. Pass it to Terraform: `terraform apply -var="tailscale_auth_key=tskey-auth-..."`.
+5. Pass it to Terraform: `terraform apply -var="tailscale_auth_key=tskey-auth-..."`.
 
 ## 4. MagicDNS
 
