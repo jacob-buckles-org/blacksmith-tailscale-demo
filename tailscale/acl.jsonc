@@ -1,0 +1,21 @@
+// Sample tailnet policy for the Blacksmith private-infra demo.
+// Merge these entries into your tailnet's policy file
+// (Admin console → Access controls).
+{
+  "tagOwners": {
+    // CI runners join with this tag (minted by the OAuth client).
+    "tag:ci": ["autogroup:admin"],
+    // The private EC2 target joins with this tag (via its auth key).
+    "tag:demo-target": ["autogroup:admin"]
+  },
+
+  "acls": [
+    // Least privilege: CI nodes can reach exactly one host on one port.
+    // Everything else on the tailnet is unroutable from tag:ci.
+    {
+      "action": "accept",
+      "src": ["tag:ci"],
+      "dst": ["tag:demo-target:8080"]
+    }
+  ]
+}

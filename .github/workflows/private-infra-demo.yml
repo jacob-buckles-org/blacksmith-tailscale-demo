@@ -1,0 +1,88 @@
+name: private-infra-demo
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  confirm-private:
+    name: "1. Confirm target is unreachable without Tailscale"
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    steps:
+      - name: Attempt to reach demo-target without joining the tailnet
+        env:
+          DEMO_TARGET_PRIVATE_IP: ${{ vars.DEMO_TARGET_PRIVATE_IP }}
+        run: |
+          echo "## 🔒 Public-path check" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+
+          echo "Resolving demo-target (MagicDNS name)..."
+          if getent hosts demo-target; then
+            echo "::error::demo-target unexpectedly resolved without Tailscale"
+            exit 1
+          fi
+          echo "demo-target does not resolve — MagicDNS only exists inside the tailnet."
+          echo "- ❌ \`demo-target\` (MagicDNS name): does not resolve" >> "$GITHUB_STEP_SUMMARY"
+
+          echo
+          echo "Curling the target's raw private IP ($DEMO_TARGET_PRIVATE_IP)..."
+          if curl -sS --fail --max-time 5 "http://${DEMO_TARGET_PRIVATE_IP}:8080" >/dev/null 2>&1; then
+            echo "::error::private IP unexpectedly reachable from a public runner"
+            exit 1
+          fi
+          echo "Confirmed: the private IP is not reachable from this runner."
+          echo "- ❌ \`${DEMO_TARGET_PRIVATE_IP}:8080\` (raw private IP): timed out" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "This runner has no network path into the VPC at all — not blocked, just absent." >> "$GITHUB_STEP_SUMMARY"
+
+  reach-via-tailscale:
+    name: "2. Reach the same target as an ephemeral Tailscale node"
+    needs: confirm-private
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    steps:
+      - name: Join tailnet as ephemeral tag:ci node
+        uses: tailscale/github-action@v3
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: Ping demo-target over the tailnet
+        run: |
+          echo "## 🔌 Tailscale-path check" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          tailscale ping --c 3 demo-target | tee ping.txt
+          {
+            echo "**Ping (real RTT, direct vs. DERP path):**"
+            echo '```'
+            cat ping.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Reach the private service over Tailscale
+        run: |
+          echo "Curling http://demo-target:8080 ..."
+          curl -sS --fail --max-time 30 http://demo-target:8080 | tee response.json
+          echo
+          echo "Reached private infra from a Blacksmith runner over WireGuard."
+          {
+            echo ""
+            echo "- ✅ \`http://demo-target:8080\`: reached over WireGuard"
+            echo ""
+            echo "**Response:**"
+            echo '```json'
+            cat response.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Show tailnet status
+        run: |
+          tailscale status | tee status.txt
+          {
+            echo ""
+            echo "**Tailnet peers:**"
+            echo '```'
+            cat status.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
