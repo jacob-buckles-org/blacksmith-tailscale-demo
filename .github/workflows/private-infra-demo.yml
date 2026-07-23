@@ -18,23 +18,44 @@ jobs:
           echo "" >> "$GITHUB_STEP_SUMMARY"
 
           echo "Resolving demo-target (MagicDNS name)..."
-          if getent hosts demo-target; then
+          if getent hosts demo-target > dns.txt 2>&1; then
             echo "::error::demo-target unexpectedly resolved without Tailscale"
+            cat dns.txt
             exit 1
+          else
+            dns_status=$?
           fi
           echo "demo-target does not resolve — MagicDNS only exists inside the tailnet."
-          echo "- ❌ \`demo-target\` (MagicDNS name): does not resolve" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "- ❌ \`demo-target\` (MagicDNS name): does not resolve"
+            echo ""
+            echo "**\`getent hosts demo-target\` (exit $dns_status):**"
+            echo '```'
+            if [ -s dns.txt ]; then cat dns.txt; else echo "(no output)"; fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
           echo
           echo "Curling the target's raw private IP ($DEMO_TARGET_PRIVATE_IP)..."
-          if curl -sS --fail --max-time 5 "http://${DEMO_TARGET_PRIVATE_IP}:8080" >/dev/null 2>&1; then
+          if curl -sS --fail --max-time 5 "http://${DEMO_TARGET_PRIVATE_IP}:8080" > curl.txt 2>&1; then
             echo "::error::private IP unexpectedly reachable from a public runner"
+            cat curl.txt
             exit 1
+          else
+            curl_status=$?
           fi
           echo "Confirmed: the private IP is not reachable from this runner."
-          echo "- ❌ \`${DEMO_TARGET_PRIVATE_IP}:8080\` (raw private IP): timed out" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "This runner has no network path into the VPC at all - not blocked, just absent." >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo ""
+            echo "- ❌ \`${DEMO_TARGET_PRIVATE_IP}:8080\` (raw private IP): timed out"
+            echo ""
+            echo "**\`curl --max-time 5 http://${DEMO_TARGET_PRIVATE_IP}:8080\` (exit $curl_status):**"
+            echo '```'
+            if [ -s curl.txt ]; then cat curl.txt; else echo "(no output)"; fi
+            echo '```'
+            echo ""
+            echo "This runner has no network path into the VPC at all - not blocked, just absent."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   reach-via-tailscale:
     name: "2. Reach the same target as an ephemeral Tailscale node"
