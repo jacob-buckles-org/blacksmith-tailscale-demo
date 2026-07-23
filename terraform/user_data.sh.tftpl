@@ -2,7 +2,9 @@
 set -euo pipefail
 
 # --- Install and start Tailscale ---
-curl -fsSL https://tailscale.com/install.sh | sh
+# --retry guards against the brief window where the instance has booted
+# but NAT/route propagation to the private subnet hasn't finished yet.
+curl --retry 8 --retry-all-errors --retry-delay 5 -fsSL https://tailscale.com/install.sh | sh
 tailscale up \
   --auth-key='${tailscale_auth_key}' \
   --hostname='${hostname}' \

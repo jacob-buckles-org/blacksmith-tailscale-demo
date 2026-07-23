@@ -139,4 +139,10 @@ resource "aws_instance" "target" {
   })
 
   tags = { Name = "${var.name_prefix}-target" }
+
+  # Without this, Terraform has no dependency edge forcing the private
+  # subnet's route to the NAT gateway to exist before the instance boots —
+  # cloud-init can reach the curl/tailscale-up step before egress works,
+  # and user_data has no retry, so it dies at the first network call.
+  depends_on = [aws_route_table_association.private]
 }

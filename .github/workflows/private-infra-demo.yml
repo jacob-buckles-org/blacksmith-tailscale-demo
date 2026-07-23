@@ -14,7 +14,7 @@ jobs:
         env:
           DEMO_TARGET_PRIVATE_IP: ${{ vars.DEMO_TARGET_PRIVATE_IP }}
         run: |
-          echo "## 🔒 Public-path check" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Public-path check" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
 
           echo "Resolving demo-target (MagicDNS name)..."
@@ -34,7 +34,7 @@ jobs:
           echo "Confirmed: the private IP is not reachable from this runner."
           echo "- ❌ \`${DEMO_TARGET_PRIVATE_IP}:8080\` (raw private IP): timed out" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "This runner has no network path into the VPC at all — not blocked, just absent." >> "$GITHUB_STEP_SUMMARY"
+          echo "This runner has no network path into the VPC at all - not blocked, just absent." >> "$GITHUB_STEP_SUMMARY"
 
   reach-via-tailscale:
     name: "2. Reach the same target as an ephemeral Tailscale node"
@@ -50,7 +50,8 @@ jobs:
 
       - name: Ping demo-target over the tailnet
         run: |
-          echo "## 🔌 Tailscale-path check" >> "$GITHUB_STEP_SUMMARY"
+          set -o pipefail
+          echo "## Tailscale-path check" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           tailscale ping --c 3 demo-target | tee ping.txt
           {
@@ -62,6 +63,7 @@ jobs:
 
       - name: Reach the private service over Tailscale
         run: |
+          set -o pipefail
           echo "Curling http://demo-target:8080 ..."
           curl -sS --fail --max-time 30 http://demo-target:8080 | tee response.json
           echo
@@ -78,6 +80,7 @@ jobs:
 
       - name: Show tailnet status
         run: |
+          set -o pipefail
           tailscale status | tee status.txt
           {
             echo ""
