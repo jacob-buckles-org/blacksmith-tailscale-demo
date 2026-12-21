@@ -20,19 +20,19 @@ jobs:
     steps:
       - name: Check OIDC repo variables
         env:
-          CLIENT_ID: ${{ vars.TS_OIDC_CLIENT_ID }}
-          AUDIENCE: ${{ vars.TS_OIDC_AUDIENCE }}
+          CLIENT_ID: ${{ vars.TS_OIDC_CLIENT_ID || secrets.TS_OIDC_CLIENT_ID }}
+          AUDIENCE: ${{ vars.TS_OIDC_AUDIENCE || secrets.TS_OIDC_AUDIENCE }}
         run: |
           if [ -z "$CLIENT_ID" ] || [ -z "$AUDIENCE" ]; then
-            echo "::error::Set the TS_OIDC_CLIENT_ID and TS_OIDC_AUDIENCE repo variables first (see tailscale/SETUP.md, section 8)."
+            echo "::error::Set TS_OIDC_CLIENT_ID and TS_OIDC_AUDIENCE as repo variables or secrets first (see tailscale/SETUP.md, section 8)."
             exit 1
           fi
 
       - name: Join tailnet with OIDC workload identity
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
-          oauth-client-id: ${{ vars.TS_OIDC_CLIENT_ID }}
-          audience: ${{ vars.TS_OIDC_AUDIENCE }}
+          oauth-client-id: ${{ vars.TS_OIDC_CLIENT_ID || secrets.TS_OIDC_CLIENT_ID }}
+          audience: ${{ vars.TS_OIDC_AUDIENCE || secrets.TS_OIDC_AUDIENCE }}
           tags: tag:ci
 
       - name: Confirm the node joined as tag:ci
