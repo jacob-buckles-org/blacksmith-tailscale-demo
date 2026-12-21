@@ -30,7 +30,8 @@ service behind it.
 ├── README.md                          # Architecture, setup, security/overhead notes
 ├── .gitignore                         # Terraform state/local files
 ├── .github/workflows/
-│   └── private-infra-demo.yml         # Two-job demo workflow (see below)
+│   ├── private-infra-demo.yml         # Two-job demo workflow (see below)
+│   └── oidc-dns-test.yml              # Manual checks: OIDC join, DNS right after connect
 ├── terraform/
 │   ├── main.tf                        # VPC, public+private subnets, NAT, EC2 target (no public IP)
 │   ├── variables.tf                   # region, tailscale_auth_key (sensitive), instance type, hostname
@@ -38,7 +39,7 @@ service behind it.
 │   └── user_data.sh.tftpl             # installs tailscaled + tiny JSON HTTP service on :8080
 └── tailscale/
     ├── acl.jsonc                      # tagOwners (tag:ci, tag:demo-target) + single least-privilege ACL rule
-    └── SETUP.md                       # OAuth client, auth key, MagicDNS, IAM, and repo-variable walkthrough
+    └── SETUP.md                       # OAuth client, OIDC credential, auth key, MagicDNS, IAM, and repo-variable walkthrough
 ```
 
 ## The workflow: two jobs, not one

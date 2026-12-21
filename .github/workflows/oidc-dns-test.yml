@@ -1,0 +1,121 @@
+name: oidc-dns-test
+
+# Manual-only checks that back two claims in the customer setup guide:
+#   1. A Blacksmith runner can join the tailnet with OIDC workload identity,
+#      with no Tailscale secret stored in GitHub.
+#   2. How public DNS lookups behave right after connecting, with tailnet DNS
+#      on (accept-dns=true) versus off (accept-dns=false).
+# Neither job needs the AWS demo stack to be running.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  oidc-join:
+    name: "OIDC: join the tailnet without a stored secret"
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check OIDC repo variables
+        env:
+          CLIENT_ID: ${{ vars.TS_OIDC_CLIENT_ID }}
+          AUDIENCE: ${{ vars.TS_OIDC_AUDIENCE }}
+        run: |
+          if [ -z "$CLIENT_ID" ] || [ -z "$AUDIENCE" ]; then
+            echo "::error::Set the TS_OIDC_CLIENT_ID and TS_OIDC_AUDIENCE repo variables first (see tailscale/SETUP.md, section 8)."
+            exit 1
+          fi
+
+      - name: Join tailnet with OIDC workload identity
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ vars.TS_OIDC_CLIENT_ID }}
+          audience: ${{ vars.TS_OIDC_AUDIENCE }}
+          tags: tag:ci
+
+      - name: Confirm the node joined as tag:ci
+        run: |
+          set -o pipefail
+          tailscale status --self --json | jq '.Self | {HostName, Online, Tags, TailscaleIPs}' | tee self.json
+          {
+            echo "## OIDC join"
+            echo ""
+            echo "Joined with \`oauth-client-id\` + \`audience\` only. No Tailscale secret in this job."
+            echo ""
+            echo '```json'
+            cat self.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if ! jq -e '.Tags | index("tag:ci")' self.json > /dev/null; then
+            echo "::error::node joined but is not tagged tag:ci"
+            exit 1
+          fi
+
+  dns-after-connect:
+    name: "DNS right after connect (accept-dns=${{ matrix.accept_dns }})"
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    strategy:
+      fail-fast: false
+      matrix:
+        accept_dns: [true, false]
+    env:
+      HOSTS: "registry.npmjs.org ghcr.io pypi.org proxy.golang.org"
+    steps:
+      - name: Write lookup helper
+        run: |
+          cat > "$RUNNER_TEMP/lookup.sh" <<'EOF'
+          #!/usr/bin/env bash
+          # Usage: lookup.sh <label>. Flushes the resolver cache, then times one
+          # lookup per host and appends a row per host to the step summary.
+          label="$1"
+          sudo resolvectl flush-caches 2>/dev/null || true
+          for h in $HOSTS; do
+            start=$(date +%s%N)
+            if timeout 10 getent ahosts "$h" > /dev/null; then result=ok; else result=FAILED; fi
+            ms=$(( ($(date +%s%N) - start) / 1000000 ))
+            echo "$label $h $result ${ms}ms"
+            echo "| $label | $h | $result | $ms |" >> "$GITHUB_STEP_SUMMARY"
+          done
+          EOF
+          chmod +x "$RUNNER_TEMP/lookup.sh"
+          {
+            echo "## DNS lookups, accept-dns=${{ matrix.accept_dns }}"
+            echo ""
+            echo "| Phase | Host | Result | ms |"
+            echo "|---|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Lookups before connecting
+        run: '"$RUNNER_TEMP/lookup.sh" before'
+
+      - name: Join tailnet
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+          args: --accept-dns=${{ matrix.accept_dns }}
+
+      - name: Lookups right after connecting
+        run: |
+          "$RUNNER_TEMP/lookup.sh" after-1
+          "$RUNNER_TEMP/lookup.sh" after-2
+          "$RUNNER_TEMP/lookup.sh" after-3
+
+      - name: Resolver configuration
+        if: always()
+        run: |
+          {
+            echo ""
+            echo "**/etc/resolv.conf**"
+            echo '```'
+            cat /etc/resolv.conf
+            echo '```'
+            echo ""
+            echo "**resolvectl status**"
+            echo '```'
+            resolvectl status 2>&1 | head -40
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

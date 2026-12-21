@@ -87,3 +87,22 @@ before the second job shows it succeeding over Tailscale.
 
 The NAT gateway bills hourly plus data processing, even when idle. Run
 `terraform destroy` between demos rather than leaving the stack up.
+
+## 8. OIDC workload identity (for `oidc-dns-test.yml`)
+
+`oidc-dns-test.yml` checks that a Blacksmith runner can join the tailnet with
+GitHub OIDC instead of a stored OAuth secret. It needs a second credential:
+
+1. On the **Trust credentials** page, create an OpenID Connect (workload
+   identity) credential with:
+   - Issuer: `https://token.actions.githubusercontent.com`
+   - Subject: `repo:jacob-buckles-org/blacksmith-tailscale-demo:*`
+   - Scope: `auth_keys` (Write), restricted to `tag:ci`
+2. Save the client ID and audience it shows as **repository variables** (not
+   secrets, since neither is sensitive):
+   - `TS_OIDC_CLIENT_ID`
+   - `TS_OIDC_AUDIENCE`
+3. Run **Actions → oidc-dns-test → Run workflow**.
+
+The workflow's DNS job uses the existing OAuth secrets and needs no extra
+setup. Neither job needs the AWS stack to be running.
